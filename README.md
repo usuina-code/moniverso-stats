@@ -1,0 +1,86 @@
+# Moniverso Stats
+
+Proyecto de análisis de datos de Moniverso Editorial. Reúne las estadísticas del catálogo de libros y los vídeos publicados en las redes sociales en un histórico diario.
+
+## Datos
+
+El archivo central es [data/estadisticas.csv](data/estadisticas.csv), en UTF-8. Cada fila contiene una métrica de un libro o vídeo para una fecha UTC. Las observaciones de días anteriores se conservan; una nueva ejecución en la misma fecha sustituye las observaciones de la fuente si la extracción termina correctamente.
+
+| Fuente | Métricas que solicita el colector |
+|---|---|
+| Moniverso | Descargas completadas, lecturas, valoraciones, media sobre 5 y comentarios |
+| YouTube | Visualizaciones, Me gusta y comentarios |
+| Instagram | Visualizaciones, alcance, Me gusta, comentarios, compartidos y guardados |
+| Facebook | Visualizaciones y reacciones de los vídeos accesibles mediante la API de la página |
+| X | Visualizaciones de vídeo, impresiones, Me gusta, respuestas, republicaciones y citas |
+| Threads | Visualizaciones de publicaciones con vídeo, Me gusta, respuestas, republicaciones, citas y compartidos |
+| TikTok | Visualizaciones, Me gusta, comentarios y compartidos |
+
+Cada plataforma tiene además una fila de estado diaria, con 'ok', 'sin_configurar' o un código de error. Una fuente sin acceso no produce métricas. Si falla una actualización, conserva las observaciones anteriores y registra el fallo. Las métricas que la API omite quedan ausentes; los ceros reales se conservan.
+
+La fuente de Moniverso está activa. Los seis colectores de redes necesitan credenciales y comprobación con las cuentas reales antes de considerarse activos.
+
+### Diccionario de datos
+
+| Columna | Significado |
+|---|---|
+| fecha_utc | Día de recogida, ISO 8601 |
+| plataforma | Origen de la observación |
+| tipo | libro, video o estado |
+| id | Identificador remoto del vídeo; para libros se deriva del título, por lo que un cambio de título puede cambiar el ID |
+| titulo | Título o texto de publicación |
+| categoria | Categoría del catálogo o tipo de medio, cuando existe |
+| url | Enlace del contenido o catálogo |
+| publicado | Fecha de publicación, cuando la fuente la facilita |
+| metrica | Nombre de la medida |
+| valor | Valor numérico acumulado en el momento de la captura |
+| estado | Resultado de la extracción |
+
+Las métricas de audiencia tienen definiciones distintas en cada red, por ejemplo, las visualizaciones de Threads corresponden a la exposición de la publicación. Para estimar el crecimiento entre dos días, resta los valores acumulados de la misma plataforma, ID y métrica. No se deben sumar las capturas diarias acumuladas ni interpretar su suma como usuarios únicos.
+
+## Actualización automática
+
+[GitHub Actions](../../actions) ejecuta el colector todos los días a las 06:17 y 18:17 UTC y permite iniciarlo manualmente. El CSV actualizado se guarda mediante un commit. GitHub puede retrasar los cron y, en repositorios públicos, desactivarlos si no hay actividad durante 60 días.
+
+También se puede ejecutar localmente con Node.js 24, sin instalar dependencias:
+
+    node src/actualizar.mjs
+
+## Configurar redes
+
+En [Settings > Secrets and variables > Actions](../../settings/secrets/actions), crea las credenciales como **Secrets** y los identificadores como **Variables**. El repositorio y el CSV son públicos: las métricas de analítica obtenidas con permisos de propietario también se publicarán al activar cada integración. Configura únicamente cuentas y métricas autorizadas para esa publicación.
+
+| Red | Secrets | Variables | Acceso necesario |
+|---|---|---|---|
+| YouTube | YOUTUBE_API_KEY | YOUTUBE_CHANNEL_ID | YouTube Data API v3 habilitada; ID del canal |
+| Instagram | INSTAGRAM_ACCESS_TOKEN | INSTAGRAM_ACCOUNT_ID | Cuenta profesional conectada a Facebook y permiso de lectura y gestión de insights |
+| Facebook | FACEBOOK_ACCESS_TOKEN | FACEBOOK_PAGE_ID | Token de la página con permiso de lectura de vídeos e insights |
+| X | X_BEARER_TOKEN | X_USER_ID | Aplicación con acceso de lectura al endpoint de publicaciones y medios |
+| Threads | THREADS_ACCESS_TOKEN | THREADS_ACCOUNT_ID | Token de la cuenta con threads_basic y threads_manage_insights |
+| TikTok | TIKTOK_ACCESS_TOKEN | — | Token del usuario con video.list |
+
+Los tokens tienen caducidad según la plataforma. Renueva los secretos cuando corresponda; este proyecto todavía no automatiza la renovación OAuth. La versión de Meta Graph puede configurarse con la variable META_GRAPH_VERSION (por defecto v25.0).
+
+Referencias de integración:
+
+- [CSV de Moniverso](https://moniverso.com/api/stats.csv)
+- [YouTube Data API](https://developers.google.com/youtube/data/sample_requests)
+- [Meta Insights](https://developers.facebook.com/docs/insights/references/)
+- [Threads API](https://developers.facebook.com/docs/threads/)
+- [X API](https://docs.x.com/x-api)
+- [TikTok Display API](https://developers.tiktok.com/docs/en/tiktok-api-v2-video-list)
+
+## Ejemplo de análisis con pandas
+
+    import pandas as pd
+
+    df = pd.read_csv("data/estadisticas.csv")
+    observaciones = df[df["tipo"] != "estado"].copy()
+    observaciones["valor"] = pd.to_numeric(observaciones["valor"])
+    descargas = observaciones[
+        (observaciones["plataforma"] == "moniverso") &
+        (observaciones["metrica"] == "descargas")
+    ]
+    totales = descargas.groupby("fecha_utc")["valor"].sum()
+    print(totales)
+    print(totales.diff())
