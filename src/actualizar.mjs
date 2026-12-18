@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFile, writeFile, rename } from 'node:fs/promises';
+import { collectPublic } from './publico.mjs';
 
 const columns = ['fecha_utc', 'plataforma', 'tipo', 'id', 'titulo', 'categoria', 'url', 'publicado', 'metrica', 'valor', 'estado'];
 const day = new Date().toISOString().slice(0, 10);
@@ -203,9 +204,22 @@ for (const [platform, collect] of providers) {
           !Number.isFinite(value) || (value < 0 && metric !== 'seguidores_netos'))) throw new Error('metrica_invalida');
         add(rows, platform, video(item.id, item.titulo, item.url, item.publicado, item.categoria), item.metricas);
       }
-    } else await collect(rows);
+    } else {
+      try {
+        await collect(rows);
+      } catch (error) {
+        if (platform === 'moniverso' || process.env.PUBLIC_STATS !== '1') throw error;
+        rows.length = 0;
+        const { videos, parcial } = await collectPublic(platform, history);
+        if (!videos.length) throw new Error('error_publico');
+        state = parcial ? 'parcial_publico' : 'ok_publico';
+        for (const item of videos) {
+          add(rows, platform, video(item.id, item.titulo, item.url, item.publicado, item.categoria), item.metricas);
+        }
+      }
+    }
     const unique = new Map(rows.map(row => [JSON.stringify([row[2], row[3], row[8]]), row]));
-    if (browserMode && state === 'parcial_navegador') {
+    if (state === 'parcial_navegador' || state.endsWith('_publico')) {
       history = history.filter(row => row[0] !== day || row[1] !== platform ||
         (row[2] !== 'estado' && !unique.has(JSON.stringify([row[2], row[3], row[8]]))));
     } else {
@@ -214,7 +228,7 @@ for (const [platform, collect] of providers) {
     history.push(...unique.values());
     console.log(platform + ': ' + unique.size + ' observaciones');
   } catch (error) {
-    state = /^(sin_configurar|http_\d+|api_error|csv_formato|csv_fila|metrica_invalida|canal_no_encontrado|error_navegador|formato_navegador|estado_invalido)$/.test(error.message) ? error.message : 'error';
+    state = /^(sin_configurar|http_\d+|api_error|csv_formato|csv_fila|metrica_invalida|canal_no_encontrado|error_navegador|formato_navegador|estado_invalido|error_publico)$/.test(error.message) ? error.message : 'error';
     if (!browserMode && state === 'sin_configurar' && platform !== 'moniverso') {
       const current = history.find(row => row[0] === day && row[1] === platform && row[2] === 'estado');
       if (current?.[10]?.endsWith('_navegador') && current[10] !== 'pendiente_navegador') continue;

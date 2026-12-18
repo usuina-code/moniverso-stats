@@ -18,7 +18,7 @@ El archivo central es [data/estadisticas.csv](data/estadisticas.csv), en UTF-8. 
 
 Cada plataforma tiene además una fila de estado diaria, con 'ok', 'sin_configurar' o un código de error. Una fuente sin acceso no produce métricas. Si falla una actualización, conserva las observaciones anteriores y registra el fallo. Las métricas que la API omite quedan ausentes; los ceros reales se conservan.
 
-Moniverso y las seis cuentas de redes ya tienen observaciones reales. La captura de redes mediante las sesiones de Chrome permite empezar sin tokens API. La cobertura de cada captura se indica en su fila de estado.
+Moniverso y las seis cuentas de redes tienen observaciones reales. GitHub Actions utiliza herramientas libres para renovar las métricas públicas sin sesiones de navegador; la cobertura de cada captura se indica en su fila de estado.
 
 ### Diccionario de datos
 
@@ -46,9 +46,21 @@ También se puede ejecutar localmente con Node.js 24, sin instalar dependencias:
 
     node src/actualizar.mjs
 
-## Captura de redes mediante Chrome
+## Captura automática de métricas públicas
 
-La automatización local diaria de Codex está programada a las 09:15, hora de Madrid, y consulta las sesiones existentes del perfil Mónica en Chrome. Para obtener las estadísticas utiliza estas superficies de las cuentas verificadas:
+El colector utiliza software de código abierto sin suscripción:
+
+- [yt-dlp](https://github.com/yt-dlp/yt-dlp) para enumerar los vídeos de YouTube y TikTok y consultar los vídeos individuales de YouTube, TikTok, Instagram, Facebook y X. Solo se solicita metadatos, sin descargar el vídeo.
+- [Instaloader](https://github.com/instaloader/instaloader) para descubrir publicaciones con vídeo de Instagram.
+- [threads-cli](https://github.com/tamnd/threads-cli) para enumerar publicaciones de Threads y sus interacciones públicas.
+
+GitHub Actions instala versiones fijadas y verifica los checksums de los ejecutables. En local, instala estas herramientas, disponibles en PATH, e indica `PUBLIC_STATS=1` al ejecutar `node src/actualizar.mjs`.
+
+Los estados `ok_publico` y `parcial_publico` reflejan la recuperación automatizada. `error_publico` indica que no se han recuperado métricas. Facebook y X permiten obtener datos de publicaciones conocidas, pero el listado de sus nuevos vídeos sin autenticación sigue sin estar disponible. Los vídeos conocidos se recuperan desde el histórico central. Las cifras de reproducción pública de Facebook se almacenan como `reproducciones_publicas` y las vistas de publicaciones de X como `impresiones`. Las métricas privadas o no expuestas por la fuente se omiten.
+
+## Captura histórica mediante Chrome
+
+La automatización local de Chrome está pausada. Los siguientes perfiles y superficies se usaron para la primera captura histórica:
 
 | Red | Cuenta y vista |
 |---|---|

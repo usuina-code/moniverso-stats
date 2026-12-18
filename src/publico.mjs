@@ -1,0 +1,120 @@
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { fileURLToPath } from 'node:url';
+
+const execute = promisify(execFile);
+const ytDlp = process.env.YT_DLP || 'yt-dlp';
+const threadsCli = process.env.THREADS_CLI || 'th';
+const profiles = {
+  youtube: [
+    'https://www.youtube.com/channel/UCIE-aF9_C67u0kYdiw2uQ-Q/videos',
+    'https://www.youtube.com/channel/UCIE-aF9_C67u0kYdiw2uQ-Q/shorts',
+  ],
+  tiktok: ['https://www.tiktok.com/@moniverso5'],
+};
+
+async function run(binary, args) {
+  const { stdout } = await execute(binary, args, {
+    encoding: 'utf8', timeout: 90000, maxBuffer: 32 * 1024 * 1024,
+    windowsHide: true,
+  });
+  return stdout;
+}
+
+async function metadata(target, flat = false) {
+  const flags = ['--ignore-config', '--skip-download', '--no-warnings', '--socket-timeout', '15',
+    '--retries', '1', '--extractor-retries', '1', '--dump-json'];
+  flags.push(flat ? '--flat-playlist' : '--no-playlist');
+  const output = await run(ytDlp, [...flags, target]);
+  return output.trim().split(/\r?\n/).filter(Boolean).map(line => JSON.parse(line));
+}
+
+function counters(fields) {
+  return Object.fromEntries(Object.entries(fields).filter(([, value]) =>
+    typeof value === 'number' && Number.isFinite(value) && value >= 0));
+}
+
+function published(item, previous) {
+  if (typeof item.upload_date === 'string' && /^\d{8}$/.test(item.upload_date)) {
+    return item.upload_date.replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3');
+  }
+  return previous?.publicado || '';
+}
+
+function historicVideos(history, platform) {
+  const items = new Map();
+  for (const row of history) {
+    if (row[1] === platform && row[2] === 'video' && row[3] && row[6]) {
+      items.set(row[3], { id: row[3], titulo: row[4], categoria: row[5], url: row[6], publicado: row[7] });
+    }
+  }
+  return items;
+}
+
+async function threadVideos(previous) {
+  const output = await run(threadsCli, ['profile', 'moniverso7', '--posts', '--no-cache', '-o', 'json']);
+  const posts = JSON.parse(output);
+  const videos = posts.filter(post => post.media_type === 'VIDEO').map(post => ({
+    id: post.shortcode, titulo: post.text, url: post.permalink, publicado: post.timestamp,
+    categoria: 'VIDEO',
+    metricas: counters({
+      me_gusta: post.like_count, comentarios: post.reply_count,
+      republicaciones: post.repost_count, citas: post.quote_count,
+      visualizaciones: post.view_count,
+    }),
+  })).filter(post => post.id && Object.keys(post.metricas).length);
+  return { videos, parcial: [...previous.keys()].some(id => !videos.some(post => post.id === id)) };
+}
+
+export async function collectPublic(platform, history) {
+  const previous = historicVideos(history, platform);
+  if (platform === 'threads') return threadVideos(previous);
+
+  const candidates = new Map(previous);
+  let parcial = !profiles[platform] && platform !== 'instagram';
+  if (platform === 'instagram') {
+    try {
+      const entries = JSON.parse(await run(process.env.PYTHON || 'python',
+        [fileURLToPath(new URL('./instagram_publico.py', import.meta.url))]));
+      for (const item of entries) if (!candidates.has(item.id)) candidates.set(item.id, item);
+    } catch { parcial = true; }
+  }
+  for (const profile of profiles[platform] || []) {
+    try {
+      const entries = await metadata(profile, true);
+      for (const item of entries) {
+        if (!item.id || previous.has(item.id)) continue;
+        const target = platform === 'youtube' ? 'https://www.youtube.com/watch?v=' + item.id : item.url;
+        if (!target || !/^https:\/\//.test(target)) continue;
+        candidates.set(item.id, { id: item.id, titulo: item.title, url: target });
+      }
+    } catch { parcial = true; }
+  }
+
+  const videos = [];
+  const items = [...candidates.values()];
+  for (let offset = 0; offset < items.length; offset += 4) {
+    await Promise.all(items.slice(offset, offset + 4).map(async previousItem => {
+      try {
+        const [item] = await metadata(previousItem.url);
+        if (!item) throw new Error('sin_datos');
+        const metricas = counters({
+          visualizaciones: platform === 'facebook' || platform === 'x' ? undefined : item.view_count,
+          reproducciones_publicas: platform === 'facebook' ? item.view_count : undefined,
+          impresiones: platform === 'x' ? item.view_count : undefined,
+          me_gusta: item.like_count, comentarios: item.comment_count,
+          compartidos: platform === 'tiktok' ? item.repost_count : undefined,
+          republicaciones: platform === 'x' ? item.repost_count : undefined,
+        });
+        if (!Object.keys(metricas).length) throw new Error('sin_metricas');
+        videos.push({
+          ...previousItem, titulo: previousItem.titulo || item.title || '',
+          publicado: published(item, previousItem), metricas,
+        });
+      } catch {
+        parcial = true;
+      }
+    }));
+  }
+  return { videos, parcial };
+}
