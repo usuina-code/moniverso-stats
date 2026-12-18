@@ -18,7 +18,7 @@ El archivo central es [data/estadisticas.csv](data/estadisticas.csv), en UTF-8. 
 
 Cada plataforma tiene además una fila de estado diaria, con 'ok', 'sin_configurar' o un código de error. Una fuente sin acceso no produce métricas. Si falla una actualización, conserva las observaciones anteriores y registra el fallo. Las métricas que la API omite quedan ausentes; los ceros reales se conservan.
 
-La fuente de Moniverso está activa. Los seis colectores de redes necesitan credenciales y comprobación con las cuentas reales antes de considerarse activos.
+Moniverso y las seis cuentas de redes ya tienen observaciones reales. La captura de redes mediante las sesiones de Chrome permite empezar sin tokens API. La cobertura de cada captura se indica en su fila de estado.
 
 ### Diccionario de datos
 
@@ -46,7 +46,51 @@ También se puede ejecutar localmente con Node.js 24, sin instalar dependencias:
 
     node src/actualizar.mjs
 
-## Configurar redes
+## Captura de redes mediante Chrome
+
+La automatización local diaria consulta las sesiones existentes del perfil Mónica en Chrome. Para obtener las estadísticas utiliza estas superficies de las cuentas verificadas:
+
+| Red | Cuenta y vista |
+|---|---|
+| YouTube | [Moniverso Editorial, YouTube Studio](https://studio.youtube.com/channel/UCIE-aF9_C67u0kYdiw2uQ-Q/videos/short) |
+| TikTok | [@moniverso5, TikTok Studio](https://www.tiktok.com/tiktokstudio/content) |
+| Instagram | [@moniverso7, Reels](https://www.instagram.com/moniverso7/reels/) |
+| Threads | [@moniverso7, Insights](https://www.threads.com/insights/) |
+| X | [@Moniverso7, perfil](https://x.com/Moniverso7) |
+| Facebook | [Moniverso, Biblioteca de contenido](https://www.facebook.com/professional_dashboard/content/content_library/) |
+
+La captura requiere el ordenador disponible, Codex y las sesiones de Chrome iniciadas. Si una red no permite leer un dato, se omite la métrica. Los estados de navegador son:
+
+- `ok_navegador`: captura de la lista consultada completada.
+- `parcial_navegador`: algunos datos o publicaciones no se han podido comprobar.
+- `error_navegador`: no se ha podido recopilar esa red.
+- `pendiente_navegador`: GitHub Actions ha actualizado Moniverso y todavía falta la captura local de esa fecha.
+
+Para introducir observaciones verificadas del navegador, el colector acepta un archivo JSON temporal con esta estructura:
+
+```json
+{
+  "youtube": {
+    "estado": "ok_navegador",
+    "videos": [
+      {
+        "id": "identificador-del-video",
+        "titulo": "Título",
+        "url": "https://www.youtube.com/watch?v=identificador-del-video",
+        "publicado": "2026-12-18",
+        "categoria": "Short",
+        "metricas": { "visualizaciones": 10, "comentarios": 0 }
+      }
+    ]
+  }
+}
+```
+
+    node src/actualizar.mjs --browser capturas-browser.tmp
+
+El ejemplo contiene datos ficticios. El JSON temporal se excluye de Git; solo se publica el histórico central. Las capturas parciales añaden o actualizan las métricas verificadas sin borrar otras observaciones del mismo día. El colector remoto conserva el estado local de ese día si la API sigue sin configurar.
+
+## Configurar APIs de redes (alternativa al navegador)
 
 En [Settings > Secrets and variables > Actions](../../settings/secrets/actions), crea las credenciales como **Secrets** y los identificadores como **Variables**. El repositorio y el CSV son públicos: las métricas de analítica obtenidas con permisos de propietario también se publicarán al activar cada integración. Configura únicamente cuentas y métricas autorizadas para esa publicación.
 

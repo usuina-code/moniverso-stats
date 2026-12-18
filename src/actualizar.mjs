@@ -184,18 +184,41 @@ try {
 }
 
 let failed = false;
-for (const [platform, collect] of Object.entries(sources)) {
+const browserMode = process.argv[2] === '--browser';
+const captures = browserMode ? JSON.parse((await readFile(process.argv[3], 'utf8')).replace(/^\uFEFF/, '')) : {};
+const providers = browserMode ? Object.entries(captures) : Object.entries(sources);
+for (const [platform, collect] of providers) {
+  if (!Object.hasOwn(sources, platform) || (browserMode && platform === 'moniverso')) throw new Error('Plataforma no admitida');
   const rows = [];
   let state = 'ok';
   try {
-    await collect(rows);
+    if (browserMode) {
+      if (!['ok_navegador', 'parcial_navegador', 'error_navegador'].includes(collect.estado)) throw new Error('estado_invalido');
+      state = collect.estado;
+      if (state === 'error_navegador') throw new Error(state);
+      if (!Array.isArray(collect.videos)) throw new Error('formato_navegador');
+      for (const item of collect.videos) {
+        if (typeof item.id !== 'string' || !item.id || !item.metricas || typeof item.metricas !== 'object') throw new Error('formato_navegador');
+        if (Object.values(item.metricas).some(value => typeof value !== 'number' || !Number.isFinite(value) || value < 0)) throw new Error('metrica_invalida');
+        add(rows, platform, video(item.id, item.titulo, item.url, item.publicado, item.categoria), item.metricas);
+      }
+    } else await collect(rows);
     const unique = new Map(rows.map(row => [JSON.stringify([row[2], row[3], row[8]]), row]));
-    history = history.filter(row => row[0] !== day || row[1] !== platform);
+    if (browserMode && state === 'parcial_navegador') {
+      history = history.filter(row => row[0] !== day || row[1] !== platform ||
+        (row[2] !== 'estado' && !unique.has(JSON.stringify([row[2], row[3], row[8]]))));
+    } else {
+      history = history.filter(row => row[0] !== day || row[1] !== platform);
+    }
     history.push(...unique.values());
     console.log(platform + ': ' + unique.size + ' observaciones');
   } catch (error) {
-    state = /^(sin_configurar|http_\d+|api_error|csv_formato|csv_fila|metrica_invalida|canal_no_encontrado)$/.test(error.message) ? error.message : 'error';
-    if (state !== 'sin_configurar' || platform === 'moniverso') failed = true;
+    state = /^(sin_configurar|http_\d+|api_error|csv_formato|csv_fila|metrica_invalida|canal_no_encontrado|error_navegador|formato_navegador|estado_invalido)$/.test(error.message) ? error.message : 'error';
+    if (!browserMode && state === 'sin_configurar' && platform !== 'moniverso') {
+      const current = history.find(row => row[0] === day && row[1] === platform && row[2] === 'estado');
+      if (current?.[10]?.endsWith('_navegador') && current[10] !== 'pendiente_navegador') continue;
+      if (history.some(row => row[1] === platform && row[2] === 'estado' && ['ok_navegador', 'parcial_navegador'].includes(row[10]))) state = 'pendiente_navegador';
+    } else failed = true;
     history = history.filter(row => !(row[0] === day && row[1] === platform && row[2] === 'estado'));
     console.log(platform + ': ' + state);
   }
