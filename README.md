@@ -54,7 +54,9 @@ El colector utiliza software de código abierto sin suscripción:
 - [Instaloader](https://github.com/instaloader/instaloader) para descubrir publicaciones con vídeo de Instagram.
 - [threads-cli](https://github.com/tamnd/threads-cli) para enumerar publicaciones de Threads y sus interacciones públicas.
 
-GitHub Actions instala versiones fijadas y verifica los checksums de los ejecutables. En local, instala estas herramientas, disponibles en PATH, e indica `PUBLIC_STATS=1` al ejecutar `node src/actualizar.mjs`.
+GitHub Actions instala versiones fijadas y verifica los checksums de los ejecutables. La ejecución de prueba en GitHub recuperó Moniverso, Instagram, X, Threads y TikTok; las solicitudes públicas de YouTube y Facebook no devolvieron métricas allí. Las seis redes se recuperaron desde Windows sin usar Chrome.
+
+Como respaldo, el Programador de tareas de Windows ejecuta Moniverso Stats diariamente a las 10:15 y publica el CSV en este repositorio. Requiere que el equipo esté disponible y la sesión de Windows iniciada, pero funciona sin abrir Chrome o Codex. Las herramientas y el registro local están en `.local-tools/` (excluida de Git). En cualquier otro equipo, instala las herramientas en PATH, instala Instaloader para Python e indica `PUBLIC_STATS=1` al ejecutar `node src/actualizar.mjs`.
 
 Los estados `ok_publico` y `parcial_publico` reflejan la recuperación automatizada. `error_publico` indica que no se han recuperado métricas. Facebook y X permiten obtener datos de publicaciones conocidas, pero el listado de sus nuevos vídeos sin autenticación sigue sin estar disponible. Los vídeos conocidos se recuperan desde el histórico central. Las cifras de reproducción pública de Facebook se almacenan como `reproducciones_publicas` y las vistas de publicaciones de X como `impresiones`. Las métricas privadas o no expuestas por la fuente se omiten.
 

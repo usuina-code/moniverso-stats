@@ -234,6 +234,11 @@ for (const [platform, collect] of providers) {
       if (current?.[10]?.endsWith('_navegador') && current[10] !== 'pendiente_navegador') continue;
       if (history.some(row => row[1] === platform && row[2] === 'estado' && ['ok_navegador', 'parcial_navegador'].includes(row[10]))) state = 'pendiente_navegador';
     } else failed = true;
+    if (state === 'error_publico' && history.some(row => row[0] === day && row[1] === platform &&
+      row[2] === 'estado' && ['ok_publico', 'parcial_publico'].includes(row[10]))) {
+      console.log(platform + ': ' + state + ' (se conserva la captura pública anterior del día)');
+      continue;
+    }
     history = history.filter(row => !(row[0] === day && row[1] === platform && row[2] === 'estado'));
     console.log(platform + ': ' + state);
   }
