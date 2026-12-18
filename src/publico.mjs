@@ -133,9 +133,9 @@ export async function collectPublic(platform, history) {
           ...previousItem, titulo: previousItem.titulo || item.title || '',
           publicado: published(item, previousItem), metricas,
         });
-      } catch {
+      } catch (error) {
         parcial = true;
-        if (newlyDiscovered.has(previousItem.id)) {
+        if (error.message !== 'cuenta_distinta' && newlyDiscovered.has(previousItem.id)) {
           // Retain a confirmed public permalink even when its metrics are temporarily unavailable.
           videos.push({ ...previousItem, metricas: { registro_publico: 1 } });
         }

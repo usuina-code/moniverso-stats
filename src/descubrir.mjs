@@ -74,7 +74,11 @@ export async function discoverPublic(platform) {
     // The public search-indexed page exposes the server-rendered reel objects.
     videos = extractFacebookReels(await publicHtml(facebookProfile, 'Googlebot'));
   } else if (platform === 'x') {
-    videos = extractXVideos(await publicHtml(xProfile, publicAgent));
+    try { videos = extractXVideos(await publicHtml(xProfile, publicAgent)); }
+    catch (error) {
+      if (error.message === 'perfil_http_429') throw error;
+      videos = [];
+    }
     if (!videos.length) {
       const desktopAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/141.0.0.0 Safari/537.36';
       videos = extractXVideos(await publicHtml(xProfile, desktopAgent));
