@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFile, writeFile, rename } from 'node:fs/promises';
 import { collectPublic } from './publico.mjs';
+import { discoverPublic } from './descubrir.mjs';
 
 const columns = ['fecha_utc', 'plataforma', 'tipo', 'id', 'titulo', 'categoria', 'url', 'publicado', 'metrica', 'valor', 'estado'];
 const day = new Date().toISOString().slice(0, 10);
@@ -209,7 +210,23 @@ for (const [platform, collect] of providers) {
         await collect(rows);
       } catch (error) {
         if (platform === 'moniverso' || process.env.PUBLIC_STATS !== '1') throw error;
-        if ((process.env.PUBLIC_LOCAL_ONLY || '').split(',').includes(platform)) throw new Error('pendiente_local');
+        if ((process.env.PUBLIC_LOCAL_ONLY || '').split(',').includes(platform)) {
+          if (platform === 'facebook') {
+            try {
+              const entries = await discoverPublic(platform);
+              const known = new Set(history.filter(row => row[1] === platform && row[2] === 'video').map(row => row[3]));
+              const unseen = entries.filter(item => !known.has(item.id));
+              for (const item of unseen) {
+                add(history, platform, video(item.id, item.titulo, item.url, item.publicado, item.categoria),
+                  { registro_publico: 1 });
+              }
+              console.log(platform + ': perfil público, ' + entries.length + ' vídeos recientes, ' + unseen.length + ' nuevos');
+            } catch (discoveryError) {
+              console.log(platform + ': no se pudo examinar el perfil público (' + discoveryError.message + ')');
+            }
+          }
+          throw new Error('pendiente_local');
+        }
         rows.length = 0;
         const { videos, parcial } = await collectPublic(platform, history);
         if (!videos.length) throw new Error('error_publico');

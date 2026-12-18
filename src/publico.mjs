@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
+import { discoverPublic } from './descubrir.mjs';
 
 const execute = promisify(execFile);
 const ytDlp = process.env.YT_DLP || 'yt-dlp';
@@ -71,7 +72,27 @@ export async function collectPublic(platform, history) {
   if (platform === 'threads') return threadVideos(previous);
 
   const candidates = new Map(previous);
-  let parcial = !profiles[platform] && platform !== 'instagram';
+  const newlyDiscovered = new Set();
+  let parcial = false;
+  if (platform === 'facebook' || platform === 'x') {
+    try {
+      const entries = await discoverPublic(platform);
+      let discovered = 0;
+      for (const item of entries) {
+        const existing = candidates.get(item.id);
+        if (!existing) {
+          discovered++;
+          newlyDiscovered.add(item.id);
+        }
+        candidates.set(item.id, { ...existing, ...item, titulo: existing?.titulo || item.titulo || '',
+          publicado: existing?.publicado || item.publicado || '' });
+      }
+      console.log(platform + ': perfil público, ' + entries.length + ' vídeos recientes, ' + discovered + ' nuevos');
+    } catch (error) {
+      parcial = true;
+      console.log(platform + ': no se pudo examinar el perfil público (' + error.message + ')');
+    }
+  }
   if (platform === 'instagram') {
     try {
       const entries = JSON.parse(await run(process.env.PYTHON || 'python',
@@ -98,6 +119,7 @@ export async function collectPublic(platform, history) {
       try {
         const [item] = await metadata(previousItem.url);
         if (!item) throw new Error('sin_datos');
+        if (platform === 'x' && String(item.uploader_id).toLowerCase() !== 'moniverso7') throw new Error('cuenta_distinta');
         const metricas = counters({
           visualizaciones: platform === 'facebook' || platform === 'x' ? undefined : item.view_count,
           reproducciones_publicas: platform === 'facebook' ? item.view_count : undefined,
@@ -113,6 +135,10 @@ export async function collectPublic(platform, history) {
         });
       } catch {
         parcial = true;
+        if (newlyDiscovered.has(previousItem.id)) {
+          // Retain a confirmed public permalink even when its metrics are temporarily unavailable.
+          videos.push({ ...previousItem, metricas: { registro_publico: 1 } });
+        }
       }
     }));
   }
