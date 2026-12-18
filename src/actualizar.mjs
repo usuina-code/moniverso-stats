@@ -199,7 +199,8 @@ for (const [platform, collect] of providers) {
       if (!Array.isArray(collect.videos)) throw new Error('formato_navegador');
       for (const item of collect.videos) {
         if (typeof item.id !== 'string' || !item.id || !item.metricas || typeof item.metricas !== 'object') throw new Error('formato_navegador');
-        if (Object.values(item.metricas).some(value => typeof value !== 'number' || !Number.isFinite(value) || value < 0)) throw new Error('metrica_invalida');
+        if (Object.entries(item.metricas).some(([metric, value]) => typeof value !== 'number' ||
+          !Number.isFinite(value) || (value < 0 && metric !== 'seguidores_netos'))) throw new Error('metrica_invalida');
         add(rows, platform, video(item.id, item.titulo, item.url, item.publicado, item.categoria), item.metricas);
       }
     } else await collect(rows);

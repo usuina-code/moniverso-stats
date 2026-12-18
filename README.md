@@ -48,7 +48,7 @@ También se puede ejecutar localmente con Node.js 24, sin instalar dependencias:
 
 ## Captura de redes mediante Chrome
 
-La automatización local diaria consulta las sesiones existentes del perfil Mónica en Chrome. Para obtener las estadísticas utiliza estas superficies de las cuentas verificadas:
+La automatización local diaria de Codex está programada a las 09:15, hora de Madrid, y consulta las sesiones existentes del perfil Mónica en Chrome. Para obtener las estadísticas utiliza estas superficies de las cuentas verificadas:
 
 | Red | Cuenta y vista |
 |---|---|
