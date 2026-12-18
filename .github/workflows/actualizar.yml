@@ -40,6 +40,7 @@ jobs:
         id: collect
         env:
           PUBLIC_STATS: '1'
+          PUBLIC_LOCAL_ONLY: youtube,facebook
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
           YOUTUBE_CHANNEL_ID: ${{ vars.YOUTUBE_CHANNEL_ID }}
           TIKTOK_ACCESS_TOKEN: ${{ secrets.TIKTOK_ACCESS_TOKEN }}

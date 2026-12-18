@@ -209,6 +209,7 @@ for (const [platform, collect] of providers) {
         await collect(rows);
       } catch (error) {
         if (platform === 'moniverso' || process.env.PUBLIC_STATS !== '1') throw error;
+        if ((process.env.PUBLIC_LOCAL_ONLY || '').split(',').includes(platform)) throw new Error('pendiente_local');
         rows.length = 0;
         const { videos, parcial } = await collectPublic(platform, history);
         if (!videos.length) throw new Error('error_publico');
@@ -228,13 +229,13 @@ for (const [platform, collect] of providers) {
     history.push(...unique.values());
     console.log(platform + ': ' + unique.size + ' observaciones');
   } catch (error) {
-    state = /^(sin_configurar|http_\d+|api_error|csv_formato|csv_fila|metrica_invalida|canal_no_encontrado|error_navegador|formato_navegador|estado_invalido|error_publico)$/.test(error.message) ? error.message : 'error';
+    state = /^(sin_configurar|http_\d+|api_error|csv_formato|csv_fila|metrica_invalida|canal_no_encontrado|error_navegador|formato_navegador|estado_invalido|error_publico|pendiente_local)$/.test(error.message) ? error.message : 'error';
     if (!browserMode && state === 'sin_configurar' && platform !== 'moniverso') {
       const current = history.find(row => row[0] === day && row[1] === platform && row[2] === 'estado');
       if (current?.[10]?.endsWith('_navegador') && current[10] !== 'pendiente_navegador') continue;
       if (history.some(row => row[1] === platform && row[2] === 'estado' && ['ok_navegador', 'parcial_navegador'].includes(row[10]))) state = 'pendiente_navegador';
-    } else failed = true;
-    if (state === 'error_publico' && history.some(row => row[0] === day && row[1] === platform &&
+    } else if (state !== 'pendiente_local') failed = true;
+    if (['error_publico', 'pendiente_local'].includes(state) && history.some(row => row[0] === day && row[1] === platform &&
       row[2] === 'estado' && ['ok_publico', 'parcial_publico'].includes(row[10]))) {
       console.log(platform + ': ' + state + ' (se conserva la captura pública anterior del día)');
       continue;
