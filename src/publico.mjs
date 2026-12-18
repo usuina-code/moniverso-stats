@@ -11,7 +11,7 @@ const profiles = {
     'https://www.youtube.com/channel/UCIE-aF9_C67u0kYdiw2uQ-Q/videos',
     'https://www.youtube.com/channel/UCIE-aF9_C67u0kYdiw2uQ-Q/shorts',
   ],
-  tiktok: ['https://www.tiktok.com/@moniverso5'],
+  tiktok: ['https://www.tiktok.com/@moniverso5', 'https://www.tiktok.com/@moniverso2'],
 };
 
 async function run(binary, args) {
@@ -53,8 +53,12 @@ function historicVideos(history, platform) {
 }
 
 async function threadVideos(previous) {
-  const output = await run(threadsCli, ['profile', 'moniverso7', '--posts', '--no-cache', '-o', 'json']);
-  const posts = JSON.parse(output);
+  const accounts = ['moniverso7', 'moniversoeditorial'];
+  const results = await Promise.allSettled(accounts.map(async account => {
+    const output = await run(threadsCli, ['profile', account, '--posts', '--no-cache', '-o', 'json']);
+    return JSON.parse(output);
+  }));
+  const posts = results.flatMap(result => result.status === 'fulfilled' ? result.value : []);
   const videos = posts.filter(post => post.media_type === 'VIDEO').map(post => ({
     id: post.shortcode, titulo: post.text, url: post.permalink, publicado: post.timestamp,
     categoria: 'VIDEO',
@@ -64,7 +68,8 @@ async function threadVideos(previous) {
       visualizaciones: post.view_count,
     }),
   })).filter(post => post.id && Object.keys(post.metricas).length);
-  return { videos, parcial: [...previous.keys()].some(id => !videos.some(post => post.id === id)) };
+  return { videos, parcial: results.some(result => result.status === 'rejected') ||
+    [...previous.keys()].some(id => !videos.some(post => post.id === id)) };
 }
 
 export async function collectPublic(platform, history) {
