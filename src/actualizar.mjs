@@ -188,7 +188,10 @@ try {
 let failed = false;
 const browserMode = process.argv[2] === '--browser';
 const captures = browserMode ? JSON.parse((await readFile(process.argv[3], 'utf8')).replace(/^\uFEFF/, '')) : {};
-const providers = browserMode ? Object.entries(captures) : Object.entries(sources);
+const platformFilter = process.argv[2] === '--platforms' ? (process.argv[3] || '').split(',') : null;
+if (platformFilter?.some(platform => !Object.hasOwn(sources, platform))) throw new Error('Plataforma no admitida');
+const providers = browserMode ? Object.entries(captures) : Object.entries(sources)
+  .filter(([platform]) => !platformFilter || platformFilter.includes(platform));
 for (const [platform, collect] of providers) {
   if (!Object.hasOwn(sources, platform) || (browserMode && platform === 'moniverso')) throw new Error('Plataforma no admitida');
   const rows = [];

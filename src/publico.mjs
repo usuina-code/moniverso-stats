@@ -6,12 +6,13 @@ import { discoverPublic } from './descubrir.mjs';
 const execute = promisify(execFile);
 const ytDlp = process.env.YT_DLP || 'yt-dlp';
 const threadsCli = process.env.THREADS_CLI || 'th';
+const kra = /\bKra\b/iu;
 const profiles = {
   youtube: [
     'https://www.youtube.com/channel/UCIE-aF9_C67u0kYdiw2uQ-Q/videos',
     'https://www.youtube.com/channel/UCIE-aF9_C67u0kYdiw2uQ-Q/shorts',
   ],
-  tiktok: ['https://www.tiktok.com/@moniverso5', 'https://www.tiktok.com/@moniverso2'],
+  tiktok: ['https://www.tiktok.com/@moniverso5', 'https://www.tiktok.com/@moniverso2', 'https://www.tiktok.com/@usuinaflor'],
 };
 
 async function run(binary, args) {
@@ -78,6 +79,7 @@ export async function collectPublic(platform, history) {
 
   const candidates = new Map(previous);
   const newlyDiscovered = new Set();
+  const playlistMetrics = new Map();
   let parcial = false;
   if (platform === 'facebook' || platform === 'x') {
     try {
@@ -99,29 +101,59 @@ export async function collectPublic(platform, history) {
     }
   }
   if (platform === 'instagram') {
-    try {
-      const entries = JSON.parse(await run(process.env.PYTHON || 'python',
-        [fileURLToPath(new URL('./instagram_publico.py', import.meta.url))]));
-      for (const item of entries) if (!candidates.has(item.id)) candidates.set(item.id, item);
-    } catch { parcial = true; }
+    const script = fileURLToPath(new URL('./instagram_publico.py', import.meta.url));
+    const python = process.env.PYTHON || 'python';
+    const accounts = ['moniverso7', 'usuinaflor'];
+    const results = await Promise.allSettled(accounts.map(async account =>
+      JSON.parse(await run(python, [script, account]))));
+    for (const [index, result] of results.entries()) {
+      const account = accounts[index];
+      if (result.status === 'fulfilled') {
+        const entries = result.value.filter(item => account !== 'usuinaflor' || kra.test(item.titulo || ''));
+        for (const item of entries) {
+          if (!candidates.has(item.id)) newlyDiscovered.add(item.id);
+          const known = candidates.get(item.id);
+          candidates.set(item.id, { ...known, ...item, titulo: known?.titulo || item.titulo || '',
+            publicado: known?.publicado || item.publicado || '' });
+        }
+        console.log('instagram @' + account + ': ' + entries.length + ' vídeos seleccionados');
+      } else {
+        parcial = true;
+        console.log('instagram @' + account + ': no se pudo enumerar los vídeos públicos');
+      }
+    }
   }
   for (const profile of profiles[platform] || []) {
     try {
       const entries = await metadata(profile, true);
-      for (const item of entries) {
-        if (!item.id || previous.has(item.id)) continue;
+      const selected = entries.filter(item => !profile.endsWith("/@usuinaflor") ||
+        kra.test(item.title || "") || kra.test(item.description || "") || kra.test(previous.get(item.id)?.titulo || ""));
+      for (const item of selected) {
+        if (!item.id) continue;
         const target = platform === 'youtube' ? 'https://www.youtube.com/watch?v=' + item.id : item.url;
         if (!target || !/^https:\/\//.test(target)) continue;
-        candidates.set(item.id, { id: item.id, titulo: item.title, url: target });
+        const known = candidates.get(item.id);
+        if (!known) newlyDiscovered.add(item.id);
+        candidates.set(item.id, { ...known, id: item.id, titulo: known?.titulo || item.title || '',
+          url: target, publicado: published(item, known) });
+        if (platform === 'tiktok') {
+          const metricas = counters({ visualizaciones: item.view_count, me_gusta: item.like_count,
+            comentarios: item.comment_count, compartidos: item.repost_count });
+          if (Object.keys(metricas).length === 4) playlistMetrics.set(item.id, metricas);
+        }
       }
+      console.log(platform + ' ' + profile + ': ' + selected.length + ' vídeos seleccionados');
     } catch { parcial = true; }
   }
-
   const videos = [];
   const items = [...candidates.values()];
   for (let offset = 0; offset < items.length; offset += 4) {
     await Promise.all(items.slice(offset, offset + 4).map(async previousItem => {
       try {
+        if (playlistMetrics.has(previousItem.id)) {
+          videos.push({ ...previousItem, metricas: playlistMetrics.get(previousItem.id) });
+          return;
+        }
         const [item] = await metadata(previousItem.url);
         if (!item) throw new Error('sin_datos');
         if (platform === 'x' && String(item.uploader_id).toLowerCase() !== 'moniverso7') throw new Error('cuenta_distinta');

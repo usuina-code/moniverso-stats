@@ -62,6 +62,12 @@ Los estados `ok_publico` y `parcial_publico` reflejan la recuperación automatiz
 
 Las cifras de reproducción pública de Facebook se almacenan como `reproducciones_publicas` y las vistas de publicaciones de X como `impresiones`. Las métricas privadas o no expuestas por la fuente se omiten.
 
+La recopilación diaria también consulta [@usuinaflor en TikTok](https://www.tiktok.com/@usuinaflor) y [@usuinaflor en Instagram](https://www.instagram.com/usuinaflor/reels/). De estas dos cuentas se incorporan únicamente los vídeos identificados como Kra por su título o texto de publicación. La cuenta se identifica por el enlace de cada vídeo, de modo que se pueden consultar sus cifras por separado sin duplicar la misma publicación. Si la plataforma restringe la enumeración, el estado diario se marca como parcial y los datos anteriores se conservan.
+
+Para reintentar únicamente estas plataformas sin modificar las observaciones del resto:
+
+    node src/actualizar.mjs --platforms instagram,tiktok
+
 ## Captura histórica mediante Chrome
 
 La automatización local de Chrome está pausada. Los siguientes perfiles y superficies se usaron para la primera captura histórica:
