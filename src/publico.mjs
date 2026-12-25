@@ -6,7 +6,7 @@ import { discoverPublic } from './descubrir.mjs';
 const execute = promisify(execFile);
 const ytDlp = process.env.YT_DLP || 'yt-dlp';
 const threadsCli = process.env.THREADS_CLI || 'th';
-const kra = /\bKra\b/iu;
+const series = /\b(?:Kra|Juan\s+de\s+la\s+tinaja)\b/iu;
 const profiles = {
   youtube: [
     'https://www.youtube.com/channel/UCIE-aF9_C67u0kYdiw2uQ-Q/videos',
@@ -109,7 +109,7 @@ export async function collectPublic(platform, history) {
     for (const [index, result] of results.entries()) {
       const account = accounts[index];
       if (result.status === 'fulfilled') {
-        const entries = result.value.filter(item => account !== 'usuinaflor' || kra.test(item.titulo || ''));
+        const entries = result.value.filter(item => account !== 'usuinaflor' || series.test(item.titulo || ''));
         for (const item of entries) {
           if (!candidates.has(item.id)) newlyDiscovered.add(item.id);
           const known = candidates.get(item.id);
@@ -127,7 +127,7 @@ export async function collectPublic(platform, history) {
     try {
       const entries = await metadata(profile, true);
       const selected = entries.filter(item => !profile.endsWith("/@usuinaflor") ||
-        kra.test(item.title || "") || kra.test(item.description || "") || kra.test(previous.get(item.id)?.titulo || ""));
+        series.test(item.title || "") || series.test(item.description || "") || series.test(previous.get(item.id)?.titulo || ""));
       for (const item of selected) {
         if (!item.id) continue;
         const target = platform === 'youtube' ? 'https://www.youtube.com/watch?v=' + item.id : item.url;

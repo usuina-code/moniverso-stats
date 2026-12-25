@@ -18,7 +18,7 @@ videos = []
 for post in profile.get_posts():
     if post.is_video:
         caption = post.caption or ""
-        if args.account == "usuinaflor" and not re.search(r"\bKra\b", caption, re.IGNORECASE):
+        if args.account == "usuinaflor" and not re.search(r"\b(?:Kra|Juan\s+de\s+la\s+tinaja)\b", caption, re.IGNORECASE):
             continue
         videos.append({
             "id": post.shortcode,
